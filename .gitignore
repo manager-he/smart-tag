@@ -3,6 +3,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-models/
-data/
+/models/
+/data/
 *.joblib

@@ -1,6 +1,6 @@
 # Smart tag
 
-Small service to recommend tags to daily todo items, including tasks, events, reminders, records.
+Small library to recommend tags to daily todo items, including tasks, events, reminders, records.
 
 Well designed interface, easy swap to different methods (content filtering, collaborative
 filtering, ml methods, deep learning methods, generative methods).
@@ -17,20 +17,56 @@ Relevance and variety.
 
 ---
 
-## Quick start
+## Use it from procday
+
+Add it as a dependency (core deps: numpy, scipy, scikit-learn, pydantic, joblib):
 
 ```bash
-uv sync                                   # create .venv with runtime + dev deps
-uv run pytest -q                          # tests
-uv run smart-tag bench                    # benchmark all methods -> results/temporal.md
-uv run smart-tag train --method hybrid --out models/hybrid.joblib
-uv run smart-tag recommend "Finish 10-601 HW2 programming part" \
-    --model models/hybrid.joblib --start 2026-12-02T19:00 --now 2026-12-02T10:00
-uv run smart-tag serve --model hybrid=models/hybrid.joblib   # http://127.0.0.1:8000/docs
+uv add "smart-tag @ git+https://github.com/manager-he/smart-tag@structure"   # or: uv add ../smart-tag
 ```
 
-Optional extras: `uv sync --extra embed` (sentence-transformers, for `embed-knn`) and
-`uv sync --extra llm` (Anthropic SDK, for `llm`).
+```python
+from datetime import datetime
+from smart_tag import Item, Tagger
+
+# once, offline: train on exported history and save
+tagger = Tagger.train(history_items, method="mmr", base="linear")   # linear + variety
+tagger.save("models/tagger.joblib")
+
+# in the app
+tagger = Tagger.load("models/tagger.joblib")
+item = Item(user_id="joy", kind="task", title="Finish 10-601 HW2 programming part",
+            start=datetime(2026, 12, 2, 19))
+suggestions = tagger.suggest(item, k=5, now=datetime.now())   # [TagSuggestion(tag, score, source)]
+
+# when the user saves the item with their final tags
+tagger.feedback(item.model_copy(update={"tags": ["hw", "10-601"]}),
+                suggested=[s.tag for s in suggestions])
+tagger.save("models/tagger.joblib")   # keeps what it learned + feedback stats
+```
+
+`Tagger` is thread-safe. `feedback()` updates the model with the final tags (methods
+that support online updates: knn, popularity, context-lift, hybrid parts), mutes tags a
+user has dismissed 3 times and never accepted, and records live quality in
+`tagger.stats` (`acceptance_rate` ≈ precision, `coverage_of_final` ≈ recall,
+`any_accepted_rate` ≈ hit rate). Models that don't learn online (linear, mlp) should
+be retrained periodically, e.g. nightly with `Tagger.train`.
+
+Only load model files you created yourself: they are pickles.
+
+## Development
+
+```bash
+uv sync                                   # .venv with runtime + dev deps (incl. the CLI)
+uv run pytest -q
+uv run smart-tag bench --splits temporal,random,cold-user   # -> results/*.md, *.json
+uv run smart-tag train --method linear --out models/linear.joblib
+uv run smart-tag recommend "Finish 10-601 HW2 programming part" \
+    --model models/linear.joblib --start 2026-12-02T19:00 --now 2026-12-02T10:00
+```
+
+Optional extras: `cli` (typer, for the `smart-tag` command), `embed`
+(sentence-transformers, for `embed-knn`) and `llm` (Anthropic SDK, for `llm`).
 
 ## Layout
 
@@ -49,7 +85,7 @@ src/smart_tag/
     ensemble.py        hybrid (score / rank fusion), mmr (diversity re-ranking)
   data/                synthetic generator, JSONL io
   benchmark/           splits, metrics, runner, markdown/json report
-  service/app.py       FastAPI app
+  tagger.py            Tagger: load / suggest / feedback / save (what the app uses)
   model_io.py          save / load fitted models
   cli.py               smart-tag command
 tests/
@@ -74,7 +110,7 @@ class Recommender(ABC):
 * **Context** — request-time info that is not part of the item: `now` (needed for
   "ddl-soon"-style tags), `exclude`, `candidates`.
 * Methods are created by name: `smart_tag.create("tfidf-knn", k=20)`. Adding a method is
-  one class with `@register("name")`; it then works in the benchmark, CLI and service.
+  one class with `@register("name")`; it then works in the benchmark, CLI and `Tagger`.
 * Composition is just more recommenders: `create("hybrid", components={"linear": 1,
   "tfidf-knn": 0.5})`, `create("mmr", base="hybrid", lam=0.7)`.
 
@@ -86,19 +122,6 @@ rec = create("hybrid").fit(generate())
 rec.recommend(Item(title="Finish 10-601 HW2 programming part", user_id="u001",
                    start="2026-12-02T19:00"), k=5, ctx=Context(now="2026-12-02T10:00"))
 ```
-
-### HTTP API
-
-| endpoint | purpose |
-|---|---|
-| `POST /v1/recommend` | `{item, k, model?, now?, exclude?, explain?}` → `{tags: [{tag, score, source}], model, latency_ms, explanation?}` |
-| `POST /v1/recommend/batch` | many items at once |
-| `POST /v1/feedback` | `{item (final tags), suggested}` → accepted / rejected / added; updates every loaded model online; tags a user dismisses 3× (never accepted) are muted for that user |
-| `GET /v1/stats` | online acceptance rate (≈precision), coverage of final tags (≈recall), any-accepted rate (≈hit rate) per model |
-| `GET /v1/models`, `GET /health` | introspection |
-
-Serve several models at once (`--model a=... --model b=...`) and pick one per request
-with `model` to A/B test methods in the app; `/v1/stats` then compares them on real usage.
 
 ## Methods
 
@@ -185,7 +208,7 @@ no Anthropic credentials. Run them with
 * **Hybrid fusion did not beat linear** here, and a weight sweep on a validation split
   carved from the training data agreed (linear alone was best). The default `hybrid` is
   kept because it is more robust to components failing and can explain itself
-  (`explain: true`), but `linear` is the recommended production default for now.
+  (`Hybrid.explain()`), but `linear` is the recommended production default for now.
 * **Variety costs little.** MMR raises diversity@5 from 0.71 → 0.87 for −0.007 nDCG@5,
   and removes near-synonym lists like `homework, hw, assignment`. Worth turning on
   for the UI.

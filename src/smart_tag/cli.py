@@ -1,4 +1,4 @@
-"""Command line: ``smart-tag {generate,methods,bench,train,recommend,serve}``."""
+"""Command line: ``smart-tag {generate,methods,bench,train,recommend}``."""
 
 from __future__ import annotations
 
@@ -113,27 +113,6 @@ def recommend(
     ctx = Context(now=datetime.fromisoformat(now) if now else datetime.now())
     for s in rec.recommend(item, k, ctx):
         typer.echo(f"{s.score:7.3f}  {s.tag}")
-
-
-@app.command()
-def serve(
-    model: Annotated[list[str], typer.Option(help="name=path.joblib (repeatable) or path")] = (
-        "models/model.joblib",),
-    host: str = "127.0.0.1",
-    port: int = 8000,
-):
-    """Serve saved models over HTTP."""
-    import uvicorn
-
-    from smart_tag.model_io import load_model
-    from smart_tag.service.app import create_app
-
-    models, meta = {}, {}
-    for spec in model:
-        name, _, path = spec.rpartition("=")
-        name = name or Path(path).stem
-        models[name], meta[name] = load_model(path)
-    uvicorn.run(create_app(models, meta), host=host, port=port)
 
 
 if __name__ == "__main__":

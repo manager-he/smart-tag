@@ -1,4 +1,4 @@
-"""Core data types shared by every recommender, the benchmark and the service.
+"""Core data types shared by every recommender, the benchmark and the Tagger facade.
 
 An :class:`Item` is anything a user creates in the planner app (task, event,
 record, reminder).  A recommender maps an item (+ optional request context) to a

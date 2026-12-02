@@ -1,7 +1,7 @@
 [project]
 name = "smart-tag"
 version = "0.1.0"
-description = "Tag recommendation service for daily items (tasks, events, records, reminders), with a benchmark harness for comparing methods."
+description = "Tag recommendation library for daily items (tasks, events, records, reminders), with a benchmark harness for comparing methods."
 readme = "readme.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -9,13 +9,11 @@ dependencies = [
     "scipy>=1.11",
     "scikit-learn>=1.4",
     "pydantic>=2.6",
-    "fastapi>=0.110",
-    "uvicorn>=0.29",
     "joblib>=1.3",
-    "typer>=0.12",
 ]
 
 [project.optional-dependencies]
+cli = ["typer>=0.12"]
 embed = ["sentence-transformers>=3.0"]
 llm = ["anthropic>=0.40"]
 
@@ -23,7 +21,7 @@ llm = ["anthropic>=0.40"]
 smart-tag = "smart_tag.cli:app"
 
 [dependency-groups]
-dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5"]
+dev = ["pytest>=8", "ruff>=0.5", "typer>=0.12"]
 
 [build-system]
 requires = ["hatchling"]

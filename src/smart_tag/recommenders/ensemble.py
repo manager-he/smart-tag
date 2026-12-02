@@ -66,7 +66,7 @@ class Hybrid(Recommender):
             rec.update(item)
 
     def explain(self, item: Item, ctx: Context) -> dict[str, dict[str, float]]:
-        """Per-component normalised scores — handy for debugging & the API."""
+        """Per-component normalised scores: shows why a tag was suggested."""
         return {key: normalize_scores(rec.score(item, ctx)) for key, rec, _ in self._parts}
 
     def score(self, item: Item, ctx: Context) -> dict[str, float]:
