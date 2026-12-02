@@ -83,12 +83,13 @@ src/smart_tag/
     learned.py         linear (one-vs-rest logistic regression), mlp (neural net)
     generative.py      embed-knn (sentence embeddings), llm (Claude, retrieval-grounded)
     ensemble.py        hybrid (score / rank fusion), mmr (diversity re-ranking)
-  data/                synthetic generator, JSONL io
+  data/                synthetic generator, MS-LaTTE loader, JSONL io
   benchmark/           splits, metrics, runner, markdown/json report
   tagger.py            Tagger: load / suggest / feedback / save (what the app uses)
   model_io.py          save / load fitted models
   cli.py               smart-tag command
 tests/
+benchmarks/            method suites (JSON) for smart-tag bench --config
 results/               committed benchmark reports
 ```
 
@@ -161,16 +162,73 @@ from the query)
 
 ### Data
 
-The user's app data isn't in this repo, so the benchmark defaults to a **synthetic
-generator** (`smart_tag.data.synthetic`) that models the hard parts of real tagging:
-34 intents with shared vocabulary, users mixing 1–3 personas, **personal tag aliases**
-("hw" vs "homework"), tags derived from the text (course number, project, person),
+Two datasets, which complement each other:
+
+| | real text | users / personal vocab | timestamps / due times | size |
+|---|---|---|---|---|
+| **MS-LaTTE** (real) | ✅ | ❌ | ❌ | 8,255 tagged tasks, 84 tags |
+| **synthetic** (generated) | templated | ✅ | ✅ | ~5k items, 40 users |
+
+**MS-LaTTE** — [Microsoft's dataset](https://github.com/microsoft/MS-LaTTE) of 10,101
+real, anonymised to-do tasks (CDLA-Permissive-2.0; cite Jauhar et al. 2021,
+arXiv:2111.06902). It has no tags as such; `smart_tag.data.mslatte` derives four tag
+*families* from its annotations:
+
+* `list` — the list title mapped to 19 categories (`homework` → school,
+  `camping packing list` → camping + packing); generic lists ("default list", "to do",
+  weekday names, …) give no tag.
+* `location` — at-home / at-work / out, when a majority of annotators agree on exactly one.
+* `place` — 56 public place types (grocery, bank, pharmacy, …), majority vote.
+* `time` — weekday / weekend and part of day, only when one value clearly wins (most tasks
+  are "weekday" for somebody, which would be a free, meaningless hit).
+
+Tasks with no derived tag are dropped. No users or timestamps → only the `random` split.
+
+```bash
+git clone --depth 1 https://github.com/microsoft/MS-LaTTE ../ms-latte
+uv run smart-tag import-mslatte ../ms-latte/MS-LaTTE.json --out data/mslatte_all.jsonl
+uv run smart-tag bench --data data/mslatte_all.jsonl --config benchmarks/mslatte.json \
+    --splits random --out results/mslatte_all
+# one family only: --families list   (or location / place / time)
+```
+
+**Synthetic** — `smart_tag.data.synthetic` generates what MS-LaTTE lacks: 34 intents with
+shared vocabulary, users mixing 1–3 personas, **personal tag aliases** ("hw" vs
+"homework"), tags derived from the text (course number, project, person),
 **time-dependent tags** ("asap" when due < 48h, "weekend"), missing tags and noise.
 
-To benchmark on real data, export items to JSONL (one `Item` per line, see
+To benchmark on procday data, export items to JSONL (one `Item` per line, see
 `smart_tag/data/io.py`) and run `smart-tag bench --data export.jsonl`.
 
-### Results (synthetic, 40 users, ~5k items)
+### Results: MS-LaTTE (real tasks, random 80/20 split)
+
+nDCG@5 (95% CIs and all other metrics in `results/mslatte_*/random.md`):
+
+| method | all tags | list | location | place | time |
+|---|---|---|---|---|---|
+| popular | 0.512 | 0.677 | 0.807 | 0.290 | 0.749 |
+| rules | 0.006 | 0.039 | 0.000 | 0.000 | 0.000 |
+| tfidf-knn | 0.670 | 0.757 | 0.891 | **0.728** | 0.806 |
+| linear | 0.673 | **0.762** | 0.899 | 0.695 | 0.809 |
+| mlp | 0.663 | 0.730 | 0.885 | 0.712 | 0.799 |
+| hybrid (linear + mlp + knn) | **0.682** | **0.762** | **0.900** | **0.728** | **0.814** |
+| mmr over linear | 0.655 | 0.735 | 0.899 | 0.697 | 0.807 |
+
+* On real text, the **hybrid is best**, by a small margin over linear. On synthetic data
+  it wasn't; real data is noisier, so averaging models helps.
+* **Place** is where content matters most (0.29 → 0.73); kNN does best there because
+  the place types are many and rare, and kNN copies tags from look-alike tasks.
+* **Location and time** have only 3 and 6 labels, so popularity alone already scores
+  0.75–0.81; models add about +0.06–0.09.
+* **rules scores ~0**: its lexicon was written for the synthetic vocabulary, which
+  confirms that its synthetic score was flattered. Lexicons don't transfer; learned
+  methods do.
+* `mmr` lowers nDCG@5 more here (−0.02 to −0.03) than on synthetic data.
+  Use it only if the UI really needs variety.
+* Not run: `embed-knn` (couldn't download a model in this environment), which is
+  the most promising next step for short real titles, and `llm` (paid API).
+
+### Results: synthetic (40 users, ~5k items)
 
 nDCG@5 (headline) per split; diversity@5 on the temporal split. The full tables (95% CIs,
 P@1/F1@3/R@5/Hit@3/MRR, coverage, latency, per-kind breakdown) are in
@@ -208,7 +266,8 @@ no Anthropic credentials. Run them with
 * **Hybrid fusion did not beat linear** here, and a weight sweep on a validation split
   carved from the training data agreed (linear alone was best). The default `hybrid` is
   kept because it is more robust to components failing and can explain itself
-  (`Hybrid.explain()`), but `linear` is the recommended production default for now.
+  (`Hybrid.explain()`), but `linear` was the best single method here. On real MS-LaTTE text the hybrid
+  wins (see above), so neither result alone settles the default.
 * **Variety costs little.** MMR raises diversity@5 from 0.71 → 0.87 for −0.007 nDCG@5,
   and removes near-synonym lists like `homework, hw, assignment`. Worth turning on
   for the UI.

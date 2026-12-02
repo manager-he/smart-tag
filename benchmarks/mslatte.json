@@ -1,0 +1,14 @@
+[
+  {"method": "popular"},
+  {"method": "rules"},
+  {"method": "tfidf-knn"},
+  {"method": "tfidf-knn", "label": "tfidf-knn (k=10)", "params": {"k": 10}},
+  {"method": "linear"},
+  {"method": "linear", "label": "linear (C=1)", "params": {"C": 1.0}},
+  {"method": "mlp"},
+  {"method": "hybrid", "label": "hybrid (linear+mlp+knn)",
+   "params": {"components": {"linear": 1.0, "mlp": 1.0, "tfidf-knn": 0.5}}},
+  {"method": "hybrid", "label": "hybrid rrf (linear+mlp+knn)",
+   "params": {"fusion": "rrf", "components": {"linear": 1.0, "mlp": 1.0, "tfidf-knn": 0.5}}},
+  {"method": "mmr", "label": "mmr over linear", "params": {"base": "linear", "lam": 0.75}}
+]

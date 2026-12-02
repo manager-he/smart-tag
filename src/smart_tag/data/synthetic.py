@@ -330,8 +330,8 @@ def generate(
             if rng.random() < 0.15:  # casual typing
                 title = title.lower()
 
-            created = (start + timedelta(days=rng.uniform(0, days))).replace(hour=rng.randint(7, 23), minute=rng.randint(0, 59),
-                                      second=0, microsecond=0)
+            created = (start + timedelta(days=rng.uniform(0, days))).replace(
+                hour=rng.randint(7, 23), minute=rng.randint(0, 59), second=0, microsecond=0)
             s = e = None
             if kind == ItemKind.RECORD:
                 s = created

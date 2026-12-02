@@ -31,6 +31,26 @@ def generate(out: Path = Path("data/synthetic.jsonl"), users: int = 40, seed: in
     typer.echo(f"wrote {n} items to {out}")
 
 
+@app.command("import-mslatte")
+def import_mslatte(
+    src: Annotated[Path, typer.Argument(help="Path to MS-LaTTE.json")],
+    out: Path = Path("data/mslatte.jsonl"),
+    families: Annotated[str, typer.Option(help="Tag families: list,location,place,time")] = (
+        "list,location,place,time"),
+    time_threshold: float = 0.6,
+):
+    """Convert Microsoft's MS-LaTTE to-do dataset to smart-tag JSONL."""
+    from collections import Counter
+
+    from smart_tag.data.mslatte import load_mslatte
+
+    items = load_mslatte(src, [f.strip() for f in families.split(",")], time_threshold)
+    n = save_items(items, out)
+    tags = Counter(t for it in items for t in it.tags)
+    typer.echo(f"wrote {n} items, {len(tags)} tags "
+               f"({sum(tags.values()) / max(n, 1):.2f}/item) to {out}")
+
+
 @app.command()
 def methods():
     """List available recommenders."""

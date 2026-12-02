@@ -133,6 +133,8 @@ def evaluate(rec: Recommender, test: Sequence[Item], tag_sim: TagSimilarity,
     divs: list[float] = []
     for it in test:
         gold = set(it.tags)
+        if not gold:  # nothing to score against
+            continue
         query = it.model_copy(update={"tags": ()})
         t0 = time.perf_counter()
         ranked = [s.tag for s in rec.recommend(query, kmax, Context(now=it.created_at))]
@@ -168,6 +170,9 @@ def run(items: Sequence[Item], specs: Sequence[MethodSpec], splits: Sequence[str
     results: list[MethodResult] = []
     for split in splits:
         train, test = SPLITS[split](items)
+        if not train or not test:
+            raise ValueError(f"split {split!r} left train={len(train)} test={len(test)}; "
+                             "cold-user needs several users, temporal needs created_at")
         if sample and len(test) > sample:
             test = random.Random(seed).sample(test, sample)
         tag_sim = TagSimilarity().fit(train)
