@@ -1,0 +1,41 @@
+[project]
+name = "smart-tag"
+version = "0.1.0"
+description = "Tag recommendation library for daily items (tasks, events, records, reminders), with a benchmark harness for comparing methods."
+readme = "readme.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "pydantic>=2.6",
+    "joblib>=1.3",
+]
+
+[project.optional-dependencies]
+cli = ["typer>=0.12"]
+embed = ["sentence-transformers>=3.0"]
+llm = ["anthropic>=0.40"]
+
+[project.scripts]
+smart-tag = "smart_tag.cli:app"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.5", "typer>=0.12"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/smart_tag"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
